@@ -22,4 +22,12 @@ public class RespEncoder {
 
         return response;
     }
+
+    public static byte[] encodeSimpleString(String value) {
+        return ("+" + value + "\r\n").getBytes(StandardCharsets.US_ASCII);
+    }
+
+    public static byte[] encodeNullBulkString() {
+        return "$-1\r\n".getBytes(StandardCharsets.US_ASCII);
+    }
 }

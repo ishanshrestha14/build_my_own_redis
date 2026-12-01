@@ -5,8 +5,12 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Main {
+  private static final Map<String, String> store = new ConcurrentHashMap<>();
+
   public static void main(String[] args) {
     // You can use print statements as follows for debugging, they'll be visible
     // when running tests.
@@ -52,14 +56,48 @@ public class Main {
             if (arguments.size() != 2) {
               client.getOutputStream().write(
                   "-ERR wrong number of arguments for 'echo' command\r\n"
-                  .getBytes(StandardCharsets.US_ASCII)
-              );
+                      .getBytes(StandardCharsets.US_ASCII));
               continue;
             }
 
             String message = arguments.get(1);
 
             byte[] response = RespEncoder.encodeBulkString(message);
+
+            client.getOutputStream().write(response);
+          }
+
+          case "SET" -> {
+            if (arguments.size() != 3) {
+              client.getOutputStream().write(
+                  "-ERR wrong number of arguments for 'set' command\r\n"
+                      .getBytes(StandardCharsets.US_ASCII));
+              continue;
+            }
+
+            String key = arguments.get(1);
+            String value = arguments.get(2);
+
+            store.put(key, value);
+
+            client.getOutputStream().write(
+                RespEncoder.encodeSimpleString("OK"));
+          }
+
+          case "GET" -> {
+            if (arguments.size() != 2) {
+              client.getOutputStream().write(
+                  "-ERR wrong number of arguments for 'get' command\r\n"
+                      .getBytes(StandardCharsets.US_ASCII));
+              continue;
+            }
+
+            String key = arguments.get(1);
+            String value = store.get(key);
+
+            byte[] response = (value == null)
+                ? RespEncoder.encodeNullBulkString()
+                : RespEncoder.encodeBulkString(value);
 
             client.getOutputStream().write(response);
           }
