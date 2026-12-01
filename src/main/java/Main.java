@@ -9,7 +9,13 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class Main {
-  private static final Map<String, String> store = new ConcurrentHashMap<>();
+  private static final Map<String, Entry> store = new ConcurrentHashMap<>();
+
+  private record Entry(String value, long expiresAt) {
+    boolean isExpired() {
+      return expiresAt != -1 && System.currentTimeMillis() >= expiresAt;
+    }
+  }
 
   public static void main(String[] args) {
     // You can use print statements as follows for debugging, they'll be visible
@@ -68,7 +74,7 @@ public class Main {
           }
 
           case "SET" -> {
-            if (arguments.size() != 3) {
+            if (arguments.size() != 3 & arguments.size() != 5) {
               client.getOutputStream().write(
                   "-ERR wrong number of arguments for 'set' command\r\n"
                       .getBytes(StandardCharsets.US_ASCII));
@@ -77,8 +83,37 @@ public class Main {
 
             String key = arguments.get(1);
             String value = arguments.get(2);
+            long expiresAt = -1;
 
-            store.put(key, value);
+            if (arguments.size() == 5) {
+              String option = arguments.get(3).toUpperCase(Locale.ROOT);
+
+              if (!option.equals("PX")) {
+                client.getOutputStream().write(
+                    "-ERR syntax error\r\n".getBytes(StandardCharsets.US_ASCII));
+                continue;
+              }
+
+              try {
+                long milliseconds = Long.parseLong(arguments.get(4));
+
+                if (milliseconds <= 0) {
+                  client.getOutputStream().write(
+                      "-ERR invalid expire time in 'set' command\r\n"
+                          .getBytes(StandardCharsets.US_ASCII));
+                  continue;
+                }
+
+                expiresAt = System.currentTimeMillis() + milliseconds;
+              } catch (NumberFormatException e) {
+                client.getOutputStream().write(
+                    "-ERR value is not an integer or out of range\r\n"
+                        .getBytes(StandardCharsets.US_ASCII));
+                continue;
+              }
+            }
+
+            store.put(key, new Entry(value, expiresAt));
 
             client.getOutputStream().write(
                 RespEncoder.encodeSimpleString("OK"));
@@ -93,11 +128,16 @@ public class Main {
             }
 
             String key = arguments.get(1);
-            String value = store.get(key);
+            Entry entry = store.get(key);
 
-            byte[] response = (value == null)
+            if (entry != null && entry.isExpired()) {
+              store.remove(key, entry);
+              entry = null;
+            }
+
+            byte[] response = (entry == null)
                 ? RespEncoder.encodeNullBulkString()
-                : RespEncoder.encodeBulkString(value);
+                : RespEncoder.encodeBulkString(entry.value());
 
             client.getOutputStream().write(response);
           }
