@@ -11,6 +11,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public class Main {
   private static final Map<String, Entry> store = new ConcurrentHashMap<>();
 
+  private static final Map<String, String> config = new ConcurrentHashMap<>();
+
+  static {
+    config.put("dir", System.getProperty("user.dir"));
+    config.put("appendonly", "no");
+    config.put("appenddirname", "appendonlydir");
+    config.put("appendfilename", "appendonly.aof");
+    config.put("appendfsync", "everysec");
+  }
+
   private record Entry(String value, long expiresAt) {
     boolean isExpired() {
       return expiresAt != -1 && System.currentTimeMillis() >= expiresAt;
@@ -138,6 +148,25 @@ public class Main {
             byte[] response = (entry == null)
                 ? RespEncoder.encodeNullBulkString()
                 : RespEncoder.encodeBulkString(entry.value());
+
+            client.getOutputStream().write(response);
+          }
+
+          case "CONFIG" -> {
+            if (arguments.size() != 3 || !arguments.get(1).equalsIgnoreCase("GET")) {
+              client.getOutputStream().write(
+                "-ERR wrong number of arguments for 'config' command\r\n"
+                .getBytes(StandardCharsets.US_ASCII)
+              );
+              continue;
+            }
+
+            String name = arguments.get(2).toLowerCase(Locale.ROOT);
+            String value = config.get(name);
+
+            byte[] response = (value == null) 
+            ? RespEncoder.encodeArray(List.of())
+            : RespEncoder.encodeArray(List.of(name, value));
 
             client.getOutputStream().write(response);
           }
