@@ -6,12 +6,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class Main {
   private static final Map<String, Entry> store = new ConcurrentHashMap<>();
 
   private static final Map<String, String> config = new ConcurrentHashMap<>();
+
+  private static final Set<String> CONFIG_KEYS = Set.of("dir", "appendonly", "appenddirname", "appendfilename", "appendfsync");
 
   static {
     config.put("dir", System.getProperty("user.dir"));
@@ -27,10 +30,26 @@ public class Main {
     }
   }
 
+  private static void parseArgs(String[] args) {
+    for (int i = 0; i + 1 < args.length; i++) {
+      if (!args[i].startsWith("--")) {
+        continue;
+      }
+
+      String name = args[i].substring(2).toLowerCase(Locale.ROOT);
+
+      if (CONFIG_KEYS.contains(name)) {
+        config.put(name, args[i+1]);
+        i++;
+      }
+    }
+  }
   public static void main(String[] args) {
     // You can use print statements as follows for debugging, they'll be visible
     // when running tests.
     System.out.println("Logs from your program will appear here!");
+
+    parseArgs(args);
 
     int port = 6379;
     try (ServerSocket serverSocket = new ServerSocket(port);) {
